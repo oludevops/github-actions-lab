@@ -1,0 +1,50 @@
+name: SRE CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-validate:
+    name: Lint and Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate YAML files
+        run: |
+          echo "Validating workflow YAML..."
+          python3 -c "import yaml, sys; yaml.safe_load(open('.github/workflows/sre-pipeline.yml')); print('YAML valid')"
+
+      - name: Check for hardcoded secrets
+        run: |
+          echo "Scanning for hardcoded secrets..."
+          if grep -r "password\s*=\s*['\"][^'\"]" . --include="*.py" --include="*.js" --include="*.go"; then
+            echo "WARNING: Possible hardcoded password found"
+            exit 1
+          else
+            echo "No hardcoded secrets found"
+          fi
+
+  health-check:
+    name: Service Health Check
+    runs-on: ubuntu-latest
+    needs: lint-and-validate
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Simulate service health check
+        run: |
+          echo "Checking service health..."
+          curl -s --retry 3 --retry-delay 2 https://httpbin.org/status/200 && echo "Service healthy"
+
+      - name: Report status
+        run: |
+          echo "Pipeline completed successfully"
+          echo "Commit: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Triggered by: ${{ github.actor }}"
